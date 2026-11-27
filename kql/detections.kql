@@ -1,26 +1,31 @@
-// Three detections on the synthetic auth logs after they land in Sentinel / Log Analytics.
-// Table name and column names depend on how you defined the custom table (e.g. AuthLogs_CL).
-// If your columns came out with type suffixes (user_s, src_ip_s, outcome_s), adjust the names below.
-// NOT yet run: run each in Sentinel > Logs, and record what it returned in the README.
+// Three detections on the synthetic auth logs after they land in a Log Analytics custom table (AuthLogs_CL).
+// Verified: all three were run in Azure Log Analytics and returned the planted attacks (see README results).
+//
+// NOTE ON TIME: the table's TimeGenerated column holds the INGESTION time (when the rows arrived), not the event time.
+// The event time is the `ts` column (datetime), so every query bins and compares on `ts`.
+// The portal time-range picker still filters on TimeGenerated, so set it to cover the day you ingested the data.
 
-// 1) Brute force: many failures from one IP against one user in 5 minutes. Expect: 203.0.113.50 / user05@example.com, 30 failures
+// 1) Brute force: many failures from one IP against one user in 5 minutes.
+//    Observed: 203.0.113.50 / user05@example.com, 30 failures
 AuthLogs_CL
 | where outcome == "failure"
-| summarize failures = count(), first_seen = min(TimeGenerated), last_seen = max(TimeGenerated) by src_ip, user, bin(TimeGenerated, 5m)
+| summarize failures = count(), first_seen = min(ts), last_seen = max(ts) by src_ip, user, bin(ts, 5m)
 | where failures >= 10
 
-// 2) Password spray: one IP failing against many different users in 30 minutes. Expect: 203.0.113.77, 15 users
+// 2) Password spray: one IP failing against many different users in 30 minutes.
+//    Observed: 203.0.113.77, 15 distinct users, 30 failures
 AuthLogs_CL
 | where outcome == "failure"
-| summarize distinct_users = dcount(user), failures = count() by src_ip, bin(TimeGenerated, 30m)
+| summarize distinct_users = dcount(user), failures = count() by src_ip, bin(ts, 30m)
 | where distinct_users >= 10
 
-// 3) Success after many failures: a login that works after 10+ failures from the same IP and user. Expect: 203.0.113.50 / user05@example.com
+// 3) Success after many failures: a login that works after 10+ failures from the same IP and user.
+//    Observed: user05@example.com from 203.0.113.50, 30 prior failures, success at 10:05:10 UTC
 let failed = AuthLogs_CL
     | where outcome == "failure"
-    | summarize fails = count(), last_fail = max(TimeGenerated) by src_ip, user;
+    | summarize fails = count(), last_fail = max(ts) by src_ip, user;
 AuthLogs_CL
 | where outcome == "success"
 | join kind=inner failed on src_ip, user
-| where TimeGenerated > last_fail and fails >= 10
-| project TimeGenerated, user, src_ip, fails
+| where ts > last_fail and fails >= 10
+| project ts, user, src_ip, fails

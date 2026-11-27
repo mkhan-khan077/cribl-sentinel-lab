@@ -1,24 +1,25 @@
-# Cribl pipeline: what to build
+# Cribl pipeline: what I built
 
-Goal: take raw auth logs (data/auth_logs.jsonl), clean and reduce them in Cribl Stream, and send them to Microsoft Sentinel.
-Use Cribl.Cloud's free tier (or any Stream instance you control) and an Azure free account for Sentinel.
+Goal: take raw auth logs (`data/auth_logs.jsonl`), clean and reduce them in Cribl Stream, and send them to Microsoft Sentinel (a Log Analytics custom table).
+Built on Cribl.Cloud's free tier and an Azure free account.
 
-## Steps
-1. **Load sample data.** In Stream, open Data > Sample Data (or the pipeline's preview) and upload `data/auth_logs.jsonl`. Confirm you see ~1,084 events.
-2. **Create a pipeline** (for example `auth_to_sentinel`) with these functions, in order. Check the function names in your Stream version:
-   - **Drop**: filter `level == 'DEBUG'`. Expect 400 events dropped, 684 left (see `data/expected.json`).
-   - **Mask**: replace the `auth_token` value with a fixed string (for example `REDACTED`). Confirm no `tok_` values remain in the preview.
-   - **Eval**: add or normalize fields, for example `outcome = outcome.toLowerCase()`, and remove fields you don't want to pay to store (such as `level`).
-   - **Remove / Rename fields** as needed to match your Sentinel table's columns.
-3. **Measure the reduction.** Compare events and bytes in vs out in the preview. Write the real numbers in the README.
-4. **Send real events through.** Create an HTTP-type source (or use the preview-to-destination capture), post `auth_logs.jsonl` to it with curl, and add a route that sends matching events through the pipeline.
-5. **Add the Sentinel destination.** Create a Microsoft Sentinel destination in Stream and follow Cribl's current docs for the Azure side (app registration, data collection endpoint and rule, custom table). Azure setup is where most people get stuck.
-6. **Verify in Sentinel.** In Logs, run `AuthLogs_CL | count` and compare it with the number Cribl reports sending. Then run the three queries in `kql/detections.kql`.
+## Pipeline `auth_to_sentinel` (functions in order)
+1. **Drop**: filter `level == 'DEBUG'`. Removes 400 of 1,084 events.
+2. **Mask**: match regex `.*`, replace expression `'REDACTED'`, applied to field `auth_token` only.
+3. **Eval**: `outcome = outcome.toLowerCase()`, and remove fields `_raw`, `cribl_breaker`, `cribl_pipe`, `level`, `host`, `source`.
+   `_raw` has to go: it still holds the original line, including the unmasked token, so masking `auth_token` alone does not protect it.
+   Cribl re-adds `cribl_pipe` on exit, so it still shows in the output.
 
-## Keep a troubleshooting log as you go
-For every problem you hit (permissions, a rejected payload, a table that stays empty, a column name mismatch), write one line: what you saw, what you tried, what fixed it.
-That log is the best part of the project. It's your answer to "tell me about a time you troubleshot a pipeline or an Azure problem."
+## How the data got into Cribl
+- Cribl Preview: imported `auth_logs.jsonl` as sample data to build and measure the pipeline.
+- Real run: a **REST collector** fetched the file from this repo's raw GitHub URL (event breaker: the built-in newline-delimited JSON ruleset, Discover type None, Send to Routes off, pipeline `auth_to_sentinel`, destination the Sentinel destination).
+  I first tried a Datagen source, but my uploaded sample file was not available to it.
 
-## Cleanup (avoid surprise charges)
-When you're done, delete the Azure resource group, or at least the Log Analytics workspace, and stop any running Cribl workers.
-Check the cost page in the Azure portal after a day.
+## Azure side
+- Resource group, Log Analytics workspace, Microsoft Sentinel enabled (free trial).
+- Data collection endpoint (DCE), custom table `AuthLogs_CL` created with the portal wizard (schema from a sample JSON file), data collection rule (DCR).
+- Entra app registration with a client secret, and the **Monitoring Metrics Publisher** role on the DCR.
+- Cribl destination: Azure Microsoft Sentinel, endpoint configuration by ID (DCE URL, DCR immutable ID, stream name `Custom-AuthLogs_CL`), OAuth login URL with the tenant ID, client ID entered as a quoted JavaScript expression, client secret stored in Cribl's secret store.
+
+## Cleanup
+Delete the Azure resource group, delete or let expire the client secret, and check the Azure cost page after a day.
