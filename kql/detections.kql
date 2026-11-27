@@ -1,0 +1,26 @@
+// Three detections on the synthetic auth logs after they land in Sentinel / Log Analytics.
+// Table name and column names depend on how you defined the custom table (e.g. AuthLogs_CL).
+// If your columns came out with type suffixes (user_s, src_ip_s, outcome_s), adjust the names below.
+// NOT yet run: run each in Sentinel > Logs, and record what it returned in the README.
+
+// 1) Brute force: many failures from one IP against one user in 5 minutes. Expect: 203.0.113.50 / user05@example.com, 30 failures
+AuthLogs_CL
+| where outcome == "failure"
+| summarize failures = count(), first_seen = min(TimeGenerated), last_seen = max(TimeGenerated) by src_ip, user, bin(TimeGenerated, 5m)
+| where failures >= 10
+
+// 2) Password spray: one IP failing against many different users in 30 minutes. Expect: 203.0.113.77, 15 users
+AuthLogs_CL
+| where outcome == "failure"
+| summarize distinct_users = dcount(user), failures = count() by src_ip, bin(TimeGenerated, 30m)
+| where distinct_users >= 10
+
+// 3) Success after many failures: a login that works after 10+ failures from the same IP and user. Expect: 203.0.113.50 / user05@example.com
+let failed = AuthLogs_CL
+    | where outcome == "failure"
+    | summarize fails = count(), last_fail = max(TimeGenerated) by src_ip, user;
+AuthLogs_CL
+| where outcome == "success"
+| join kind=inner failed on src_ip, user
+| where TimeGenerated > last_fail and fails >= 10
+| project TimeGenerated, user, src_ip, fails

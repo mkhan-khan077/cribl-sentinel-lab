@@ -1,0 +1,16 @@
+{
+  "total_events": 1084,
+  "debug_events_to_drop": 400,
+  "events_after_drop": 684,
+  "brute_force": {
+    "src_ip": "203.0.113.50",
+    "user": "user05@example.com",
+    "failures": 30,
+    "then_success": true
+  },
+  "password_spray": {
+    "src_ip": "203.0.113.77",
+    "distinct_users": 15,
+    "failures": 30
+  }
+}
