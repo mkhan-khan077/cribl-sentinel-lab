@@ -23,6 +23,14 @@ This is a lab, not production experience.
 
 The size figures are from Cribl's preview statistics on this 1,084-event sample, not from an Azure ingestion bill.
 
+<img width="1421" height="802" alt="Success_After_Failures" src="https://github.com/user-attachments/assets/58df655a-db39-45da-b07c-b860024057a7" />
+<img width="1423" height="805" alt="Spray" src="https://github.com/user-attachments/assets/bfa21dfc-cbb9-482a-8efe-5f73cceb7e77" />
+<img width="1423" height="804" alt="row_count" src="https://github.com/user-attachments/assets/9930cf2e-c2f7-4a14-aa54-89e2431320af" />
+<img width="1418" height="805" alt="Brute_Force" src="https://github.com/user-attachments/assets/c1d7c05c-a12a-4feb-b58a-e678877db40b" />
+<img width="1422" height="805" alt="cribl_diagnostics_table" src="https://github.com/user-attachments/assets/9d7d31dd-c4ce-4822-8c84-8a9267dd46a8" />
+<img width="1423" height="799" alt="cribl_eval_function" src="https://github.com/user-attachments/assets/e029a025-1664-44a6-bb66-120f7aa7e28b" />
+
+
 ## Problems I hit and how I fixed them
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Highlights: the custom-table wizard needing a `TimeGenerated` column, a Cribl field that takes a JavaScript expression (so a quoted client ID),
 and `TimeGenerated` holding arrival time instead of event time, so the detections use the `ts` column.
